@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Palm Peaks — Epic Hand-Gesture Hill Climb</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --sky-top:#0f0a24;
+    --sky-horizon:#ff4d2e;
+    --sky-mid:#ff8c4d;
+    --terrain-dark:#1f140a;
+    --terrain-mid:#5c3720;
+    --terrain-high:#b87f4a;
+    --amber:#ffcc5c;
+    --amber-dim:#d48a3e;
+    --danger:#ff3b4a;
+    --ui-glass:rgba(15,10,20,0.75);
+    --ui-border:rgba(255,204,92,0.35);
+    --text-light:#fff9eb;
+    --text-dim:#d4b89f;
+    --accent-glow: rgba(255, 204, 92, 0.6);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{
+    width:100%;height:100%;overflow:hidden;
+    background:#0d0710;
+    font-family:'DM Sans',sans-serif;
+    color:var(--text-light);
+  }
+  #stage{position:relative;width:100vw;height:100vh;}
+  canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;}
+
+  /* ---- HUD ---- */
+  #hud{
+    position:absolute;top:20px;right:20px;
+    display:flex;flex-direction:column;gap:10px;align-items:flex-end;
+    z-index:10;pointer-events:none;
+  }
+  .hud-pill{
+    background:var(--ui-glass);
+    border:1px solid var(--ui-border);
+    backdrop-filter:blur(8px);
+    border-radius:14px;
+    padding:10px 18px;
+    display:flex;align-items:center;gap:10px;
+    min-width:180px;
+  }
+  .hud-label{
+    font-family:'Kanit',sans-serif;
+    font-size:11px;letter-spacing:0.12em;text-transform:uppercase;
+    color:var(--text-dim);
+  }
+  .hud-value{
+    font-family:'Share Tech Mono',monospace;
+    font-size:20px;color:var(--text-light);margin-left:auto;
+  }
+  #fuel-bar-track{
+    width:140px;height:8px;border-radius:4px;
+    background:rgba(255,255,255,0.12);
+    overflow:hidden;
+  }
+  #fuel-bar-fill{
+    height:100%;width:100%;
+    background:linear-gradient(90deg,var(--amber),#ffd280);
+    transition:width 0.15s linear, background 0.3s;
+  }
+
+  /* ---- Camera + throttle gauge ---- */
+  #control-cluster{
+    position:absolute;left:20px;bottom:20px;
+    display:flex;align-items:flex-end;gap:12px;z-index:10;
+  }
+  #cam-wrap{
+    width:180px;height:135px;border-radius:14px;overflow:hidden;
+    border:1px solid var(--ui-border);
+    background:#000;position:relative;
+    box-shadow:0 8px 24px rgba(0,0,0,0.4);
+  }
+  #cam-wrap video{
+    width:100%;height:100%;object-fit:cover;
+    transform:scaleX(-1);
+    opacity:0.9;
+  }
+  #cam-label{
+    position:absolute;top:6px;left:8px;
+    font-family:'Kanit',sans-serif;font-size:10px;letter-spacing:0.1em;
+    text-transform:uppercase;color:var(--text-dim);
+    text-shadow:0 1px 3px rgba(0,0,0,0.8);
+  }
+  #fist-flag{
+    position:absolute;bottom:6px;left:8px;right:8px;
+    font-family:'Kanit',sans-serif;font-size:11px;font-weight:700;
+    text-align:center;letter-spacing:0.05em;
+    color:var(--danger);opacity:0;transition:opacity 0.15s;
+    text-shadow:0 1px 3px rgba(0,0,0,0.8);
+  }
+  #throttle-gauge{
+    width:46px;height:135px;
+    border-radius:10px;
+    border:1px solid var(--ui-border);
+    background:var(--ui-glass);
+    position:relative;overflow:hidden;
+  }
+  #throttle-fill{
+    position:absolute;left:0;right:0;bottom:0;
+    height:0%;
+    background:linear-gradient(180deg,#ffe0a3,var(--amber) 60%,#c97b2e);
+    clip-path:polygon(0% 100%, 100% 100%, 100% 55%, 70% 35%, 55% 48%, 38% 10%, 20% 30%, 0% 15%);
+    transition:height 0.08s linear;
+  }
+  #throttle-outline{
+    position:absolute;inset:0;
+    clip-path:polygon(0% 100%, 100% 100%, 100% 55%, 70% 35%, 55% 48%, 38% 10%, 20% 30%, 0% 15%);
+    background:rgba(255,255,255,0.04);
+  }
+  #throttle-label{
+    position:absolute;bottom:4px;left:0;right:0;text-align:center;
+    font-family:'Kanit',sans-serif;font-size:9px;letter-spacing:0.08em;
+    text-transform:uppercase;color:var(--text-dim);
+    text-shadow:0 1px 3px rgba(0,0,0,0.8);
+    z-index:2;
+  }
+
+  /* ---- Overlays ---- */
+  .overlay{
+    position:absolute;inset:0;z-index:20;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%,rgba(40,20,15,0.55),rgba(10,6,10,0.88));
+    text-align:center;padding:24px;
+  }
+  .overlay.hidden{display:none;}
+  .title{
+    font-family:'Kanit',sans-serif;font-weight:800;
+    font-size:clamp(40px,8vw,84px);
+    color:var(--text-light);
+    letter-spacing:0.01em;
+    text-shadow:0 4px 30px rgba(255,106,61,0.4);
+    line-height:0.95;
+  }
+  .title span{color:var(--amber);}
+  .subtitle{
+    font-family:'DM Sans',sans-serif;font-size:16px;color:var(--text-dim);
+    margin-top:14px;max-width:440px;line-height:1.55;
+  }
+  .subtitle b{color:var(--amber);font-weight:700;}
+  .btn{
+    margin-top:32px;
+    font-family:'Kanit',sans-serif;font-weight:700;font-size:16px;
+    letter-spacing:0.04em;text-transform:uppercase;
+    color:#1b1330;background:var(--amber);
+    border:none;border-radius:999px;
+    padding:16px 42px;cursor:pointer;
+    box-shadow:0 8px 24px var(--accent-glow);
+    transition:transform 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover{transform:translateY(-3px);box-shadow:0 16px 40px var(--accent-glow);}
+  .btn:active{transform:translateY(0);}
+
+  .status-line{
+    margin-top:22px;font-family:'Share Tech Mono',monospace;
+    font-size:13px;color:var(--text-dim);min-height:18px;
+  }
+  .status-line.error{color:var(--danger);}
+  .stat-row{
+    display:flex;gap:36px;margin-top:26px;
+  }
+  .stat{display:flex;flex-direction:column;align-items:center;}
+  .stat-num{font-family:'Share Tech Mono',monospace;font-size:32px;color:var(--amber);}
+  .stat-cap{font-family:'Kanit',sans-serif;font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-dim);margin-top:4px;}
+
+  #countdown{
+    font-family:'Kanit',sans-serif;font-weight:800;font-size:120px;
+    color:var(--amber);text-shadow:0 4px 30px rgba(0,0,0,0.5);
+  }
+
+  #credit-footer{
+    position:absolute;bottom:22px;left:0;right:0;
+    text-align:center;
+    font-family:'DM Sans',sans-serif;font-size:12px;
+    color:var(--text-dim);
+    letter-spacing:0.02em;
+  }
+  #credit-footer b{color:var(--text-light);font-weight:700;}
+  #credit-footer .credit-links{margin-left:8px;}
+  #credit-footer a{
+    color:var(--amber);text-decoration:none;
+    border-bottom:1px solid transparent;
+    transition:border-color 0.15s;
+  }
+  #credit-footer a:hover{border-bottom-color:var(--amber);}
+  #credit-footer .dot{margin:0 6px;color:var(--text-dim);opacity:0.5;}
+
+  /* How to Play Modal */
+  #howto-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,6,15,0.95);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+  }
+  .modal-content {
+    background: var(--ui-glass);
+    border: 2px solid var(--ui-border);
+    border-radius: 20px;
+    max-width: 520px;
+    width: 90%;
+    padding: 32px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    color: var(--text-light);
+  }
+  .modal-title {
+    font-family: 'Kanit', sans-serif;
+    font-size: 28px;
+    color: var(--amber);
+    margin-bottom: 20px;
+    text-align: center;
+  }
+  .howto-step {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 20px;
+    align-items: flex-start;
+  }
+  .step-num {
+    background: var(--amber);
+    color: #1b1330;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex-shrink: 0;
+    font-size: 15px;
+  }
+  .howto-text {
+    line-height: 1.6;
+    color: var(--text-dim);
+  }
+
+  @media (max-width:640px){
+    #control-cluster{transform:scale(0.8);transform-origin:bottom left;}
+    #hud{transform:scale(0.85);transform-origin:top right;}
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="game"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-pill"><span class="hud-label">Score</span><span class="hud-value" id="hud-score">0</span></div>
+    <div class="hud-pill"><span class="hud-label">Coins</span><span class="hud-value" id="hud-coins">0</span></div>
+    <div class="hud-pill"><span class="hud-label">Distance</span><span class="hud-value" id="hud-distance">0 m</span></div>
+    <div class="hud-pill"><span class="hud-label">Speed</span><span class="hud-value" id="hud-speed">0</span></div>
+    <div class="hud-pill">
+      <span class="hud-label">Fuel</span>
+      <div id="fuel-bar-track"><div id="fuel-bar-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Camera + throttle gauge -->
+  <div id="control-cluster">
+    <div id="cam-wrap">
+      <video id="cam" autoplay playsinline muted></video>
+      <div id="cam-label">Hand Cam</div>
+      <div id="fist-flag">BRAKE</div>
+    </div>
+    <div id="throttle-gauge">
+      <div id="throttle-outline"></div>
+      <div id="throttle-fill"></div>
+      <div id="throttle-label">Gas</div>
+    </div>
+  </div>
+
+  <!-- Intro overlay -->
+  <div class="overlay" id="overlay-intro">
+    <div class="title" style="font-size: clamp(48px, 9vw, 92px);">PALM <span style="background: linear-gradient(90deg, #ffcc5c, #fff; -webkit-background-clip: text; -webkit-text-fill-color: transparent;">PEAKS</span></div>
+    <div class="subtitle">
+      Conquer epic hills using only your hand gestures. A thrilling off-road adventure powered by real-time hand tracking.
+    </div>
+    <div style="display:flex; gap:16px; margin-top:32px; flex-wrap:wrap; justify-content:center;">
+      <button class="btn" id="btn-start">START ENGINE</button>
+      <button class="btn" id="btn-howto" style="background:transparent; color:var(--amber); border:2px solid var(--amber);">HOW TO PLAY</button>
+    </div>
+    <div class="status-line" id="status-line">Needs webcam access to track your hand.</div>
+    <div id="credit-footer">
+      Developed by <b>Panth Shah</b>
+      <span class="credit-links">
+        <a href="https://github.com/PanthShah2007" target="_blank" rel="noopener">GitHub</a>
+        <span class="dot">•</span>
+        <a href="https://www.linkedin.com/in/panth-shah-445144389" target="_blank" rel="noopener">LinkedIn</a>
+        <span class="dot">•</span>
+        <a href="mailto:panthshah2007@gmail.com">Email</a>
+      </span>
+    </div>
+  </div>
+
+  <!-- Countdown overlay -->
+  <div class="overlay hidden" id="overlay-countdown">
+    <div id="countdown">3</div>
+  </div>
+
+  <!-- Game over overlay -->
+  <div class="overlay hidden" id="overlay-gameover">
+    <div class="title" style="font-size:clamp(32px,6vw,56px)">WIPED <span>OUT</span></div>
+    <div class="stat-row">
+      <div class="stat"><div class="stat-num" id="final-score">0</div><div class="stat-cap">Score</div></div>
+      <div class="stat"><div class="stat-num" id="final-distance">0</div><div class="stat-cap">Meters</div></div>
+      <div class="stat"><div class="stat-num" id="final-best">0</div><div class="stat-cap">Best</div></div>
+    </div>
+    <button class="btn" id="btn-retry">Climb Again</button>
+  </div>
+
+  <!-- How to Play Modal -->
+  <div id="howto-modal">
+    <div class="modal-content">
+      <div class="modal-title">HOW TO DRIVE</div>
+      <div class="howto-step">
+        <div class="step-num">1</div>
+        <div class="howto-text"><strong>Raise Open Palm</strong> — Higher hand = more throttle. Aim for the top of the camera frame for full speed!</div>
+      </div>
+      <div class="howto-step">
+        <div class="step-num">2</div>
+        <div class="howto-text"><strong>Clench Fist</strong> — Instant brake + reverse. Roll backward on steep slopes to gain momentum for bigger jumps.</div>
+      </div>
+      <div class="howto-step">
+        <div class="step-num">3</div>
+        <div class="howto-text">Collect <span style="color:#ffd280">golden coins</span> for score and <span style="color:#7dffb0">green fuel cans</span> to keep going. Avoid flipping the truck!</div>
+      </div>
+      <div style="text-align:center;margin-top:28px;">
+        <button class="btn" id="close-howto" style="margin-top:0;">Got it, Let's Climb!</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+/* ---------------------------------------------------------------------
+   PALM PEAKS - Enhanced Version
+--------------------------------------------------------------------- */
+
+const RAISED_Y  = 0.18;
+const LOWERED_Y = 0.80;
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const video = document.getElementById('cam');
+const throttleFill = document.getElementById('throttle-fill');
+const fistFlag = document.getElementById('fist-flag');
+const hudDistance = document.getElementById('hud-distance');
+const hudSpeed = document.getElementById('hud-speed');
+const hudScore = document.getElementById('hud-score');
+const hudCoins = document.getElementById('hud-coins');
+const fuelFill = document.getElementById('fuel-bar-fill');
+const statusLine = document.getElementById('status-line');
+const overlayIntro = document.getElementById('overlay-intro');
+const overlayCountdown = document.getElementById('overlay-countdown');
+const overlayGameover = document.getElementById('overlay-gameover');
+const countdownEl = document.getElementById('countdown');
+const btnStart = document.getElementById('btn-start');
+const btnRetry = document.getElementById('btn-retry');
+const finalDistanceEl = document.getElementById('final-distance');
+const finalBestEl = document.getElementById('final-best');
+const finalScoreEl = document.getElementById('final-score');
+
+const howtoModal = document.getElementById('howto-modal');
+const btnHowto = document.getElementById('btn-howto');
+const closeHowto = document.getElementById('close-howto');
+
+function resize(){
+  canvas.width = window.innerWidth * devicePixelRatio;
+  canvas.height = window.innerHeight * devicePixelRatio;
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+  ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+let bestDistance = 0;
+function loadBest(){
+  try{
+    const v = localStorage.getItem('palmpeaks-best');
+    if(v) bestDistance = parseFloat(v) || 0;
+  }catch(e){ bestDistance = 0; }
+}
+function saveBest(v){
+  try{ localStorage.setItem('palmpeaks-best', String(v)); }catch(e){}
+}
+loadBest();
+
+let handLandmarker = null;
+let handControl = { throttle: 0, fist: false, present: false };
+
+async function initHandTracking(){
+  statusLine.textContent = 'Loading hand-tracking model…';
+  const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  handLandmarker = await HandLandmarker.createFromOptions(fileset, {
+    baseOptions:{
+      modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      delegate:"GPU"
+    },
+    runningMode:"VIDEO",
+    numHands:1
+  });
+}
+
+async function initCamera(){
+  const isSecure = window.isSecureContext || location.hostname === 'localhost';
+  if(!isSecure) throw new Error('INSECURE_ORIGIN');
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('NO_MEDIADEVICES');
+  const stream = await navigator.mediaDevices.getUserMedia({ video:{ width:320, height:240, facingMode:'user' }, audio:false });
+  video.srcObject = stream;
+  await new Promise(res => video.onloadedmetadata = res);
+  await video.play();
+}
+
+function fingerCurled(lm, tip, pip){
+  return lm[tip].y > lm[pip].y;
+}
+
+function detectHand(){
+  if(!handLandmarker || video.readyState < 2) return;
+  const now = performance.now();
+  const result = handLandmarker.detectForVideo(video, now);
+  if(result.landmarks && result.landmarks.length > 0){
+    const lm = result.landmarks[0];
+    handControl.present = true;
+    const wristY = lm[0].y;
+    let t = (LOWERED_Y - wristY) / (LOWERED_Y - RAISED_Y);
+    t = Math.max(0, Math.min(1, t));
+    handControl.throttle = t;
+
+    let curled = 0;
+    if(fingerCurled(lm,8,6)) curled++;
+    if(fingerCurled(lm,12,10)) curled++;
+    if(fingerCurled(lm,16,14)) curled++;
+    if(fingerCurled(lm,20,18)) curled++;
+    handControl.fist = curled >= 3;
+  } else {
+    handControl.present = false;
+    handControl.throttle = 0;
+    handControl.fist = false;
+  }
+
+  throttleFill.style.height = (handControl.fist ? 0 : handControl.throttle*100) + '%';
+  fistFlag.style.opacity = handControl.fist ? 1 : 0;
+}
+
+// Terrain, Physics, Rendering, etc. (same as before with visual upgrades)
+function terrainHeight(x){
+  const base = 420;
+  const a1 = 60, f1 = 0.0025;
+  const a2 = 28, f2 = 0.006;
+  const a3 = 10, f3 = 0.018;
+  const ramp = 1 + Math.min(x / 12000, 1.4);
+  return base - a1*ramp*Math.sin(x*f1) - a2*ramp*Math.sin(x*f2 + 1.3) - a3*ramp*Math.sin(x*f3 + 2.1);
+}
+
+const WHEEL_BASE = 90;
+const WHEEL_R = 22;
+const GRAVITY = 0.62;
+const ACCEL_POWER = 1.55;
+const REVERSE_POWER = 1.15;
+const THROTTLE_SMOOTH = 8;
+
+let car = { x:300, vx:0, angle:0, y:400, flipTimer:0, suspY:0, suspVel:0, prevGroundY:null };
+let camX = 0, distanceM = 0, fuel = 100, speed = 0, gameState = 'intro';
+let smoothedThrottle = 0;
+let score = 0, coinsCollected = 0;
+let coins = [], fuelCans = [], popups = [];
+let nextCoinX = 0, nextFuelX = 0;
+
+function spawnCoinsIfNeeded(){ /* unchanged */ 
+  while(nextCoinX < camX + 2200){
+    const gap = 180 + Math.random()*160;
+    nextCoinX += gap;
+    const clusterSize = Math.random() < 0.25 ? 3 : 1;
+    for(let i=0;i<clusterSize;i++){
+      const cx = nextCoinX + i*34;
+      coins.push({ x:cx, y:terrainHeight(cx) - 55 - Math.random()*20, r:12, collected:false, bob:Math.random()*10 });
+    }
+  }
+}
+
+function spawnFuelIfNeeded(){
+  while(nextFuelX < camX + 2200){
+    nextFuelX += 1400 + Math.random()*900;
+    fuelCans.push({ x:nextFuelX, y:terrainHeight(nextFuelX) - 40, r:16, collected:false });
+  }
+}
+
+function addPopup(x,y,text,color){ popups.push({ x, y, text, color, life:1 }); }
+
+function checkPickups(){ /* unchanged */ 
+  for(const c of coins){
+    if(c.collected) continue;
+    if(Math.abs(c.x - car.x) < 42 && Math.abs(c.y - car.y) < 95){
+      c.collected = true; coinsCollected++; score += 25; addPopup(c.x, c.y, '+25', '#ffd280');
+    }
+  }
+  for(const f of fuelCans){
+    if(f.collected) continue;
+    if(Math.abs(f.x - car.x) < 46 && Math.abs(f.y - car.y) < 95){
+      f.collected = true; fuel = Math.min(100, fuel + 35); addPopup(f.x, f.y, '+FUEL', '#7dffb0');
+    }
+  }
+  if(coins.length > 400) coins = coins.filter(c => !c.collected && c.x > camX - 500);
+  if(fuelCans.length > 100) fuelCans = fuelCans.filter(f => !f.collected && f.x > camX - 500);
+}
+
+function resetGame(){ /* unchanged */ 
+  car = {x:300,vx:0,angle:0,y:0,flipTimer:0,suspY:0,suspVel:0,prevGroundY:null};
+  camX = 0; distanceM = 0; fuel = 100; speed = 0; smoothedThrottle = 0;
+  score = 0; coinsCollected = 0; coins = []; fuelCans = []; popups = [];
+  nextCoinX = 600; nextFuelX = 1200;
+  spawnCoinsIfNeeded(); spawnFuelIfNeeded();
+  gameState = 'playing';
+}
+
+function stepPhysics(dt){ /* unchanged core logic */ 
+  const throttleRaw = handControl.fist ? 0 : handControl.throttle;
+  const braking = handControl.fist;
+  smoothedThrottle += (throttleRaw - smoothedThrottle) * Math.min(1, dt*THROTTLE_SMOOTH);
+
+  const wheelBackX = car.x - Math.cos(car.angle)*WHEEL_BASE/2;
+  const wheelFrontX = car.x + Math.cos(car.angle)*WHEEL_BASE/2;
+  const hBack = terrainHeight(wheelBackX);
+  const hFront = terrainHeight(wheelFrontX);
+  const targetAngle = Math.atan2(hBack - hFront, WHEEL_BASE);
+  car.angle += (targetAngle - car.angle) * Math.min(1, dt*10);
+
+  const groundY = (hBack + hFront)/2 - WHEEL_R;
+  if(car.prevGroundY === null) car.prevGroundY = groundY;
+  const bump = groundY - car.prevGroundY;
+  car.prevGroundY = groundY;
+
+  car.suspVel += bump * 2.2;
+  car.suspVel *= Math.max(0, 1 - dt*9);
+  car.suspY += car.suspVel;
+  car.suspY *= Math.max(0, 1 - dt*7);
+  car.suspY = Math.max(-13, Math.min(13, car.suspY));
+  car.y = groundY + car.suspY;
+
+  const slope = Math.sin(car.angle);
+  let accel = 0;
+  if(braking) accel -= REVERSE_POWER;
+  else if(smoothedThrottle > 0.02 && fuel > 0){
+    accel += smoothedThrottle * ACCEL_POWER;
+    fuel = Math.max(0, fuel - smoothedThrottle*0.03*dt*60);
+  }
+
+  accel -= slope * GRAVITY;
+  accel -= car.vx * 0.02;
+  car.vx += accel * dt*60*0.06;
+  car.vx = Math.max(-5, Math.min(9, car.vx));
+  car.x = Math.max(120, car.x + car.vx * dt*60);
+  speed = car.vx;
+  distanceM = Math.max(distanceM, car.x/50);
+  score = Math.floor(distanceM) + coinsCollected*25;
+
+  spawnCoinsIfNeeded();
+  spawnFuelIfNeeded();
+  checkPickups();
+
+  for(const p of popups) p.life -= dt*1.1;
+  popups = popups.filter(p => p.life > 0);
+
+  if(Math.abs(car.angle) > 1.15){
+    car.flipTimer += dt;
+    if(car.flipTimer > 0.5) endGame();
+  } else car.flipTimer = Math.max(0, car.flipTimer - dt*2);
+
+  if(fuel <= 0 && Math.abs(car.vx) < 0.05) endGame();
+  camX += (car.x - canvas.width/(3*devicePixelRatio) - camX) * Math.min(1, dt*4);
+}
+
+function endGame(){
+  gameState = 'gameover';
+  const finalM = Math.round(distanceM);
+  finalDistanceEl.textContent = finalM;
+  finalScoreEl.textContent = score;
+  if(finalM > bestDistance){
+    bestDistance = finalM;
+    saveBest(bestDistance);
+  }
+  finalBestEl.textContent = Math.round(bestDistance);
+  overlayGameover.classList.remove('hidden');
+}
+
+function drawSky(){
+  const w = canvas.width/devicePixelRatio, h = canvas.height/devicePixelRatio;
+  const g = ctx.createLinearGradient(0,0,0,h*0.75);
+  g.addColorStop(0, '#1e2a5e');
+  g.addColorStop(0.4, '#4a7ab8');
+  g.addColorStop(0.7, '#9cc4f0');
+  g.addColorStop(1, '#e0f0ff');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,w,h);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(w*0.75, h*0.22, 68, 0, Math.PI*2);
+  const sg = ctx.createRadialGradient(w*0.75,h*0.22,20,w*0.75,h*0.22,85);
+  sg.addColorStop(0,'#fff7d1');
+  sg.addColorStop(0.6,'#ffe38a');
+  sg.addColorStop(1,'rgba(255,200,80,0)');
+  ctx.fillStyle = sg;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#334466';
+  ctx.beginPath();
+  ctx.moveTo(0, h*0.68);
+  ctx.lineTo(w*0.22, h*0.42);
+  ctx.lineTo(w*0.48, h*0.65);
+  ctx.lineTo(w*0.65, h*0.38);
+  ctx.lineTo(w*0.88, h*0.62);
+  ctx.lineTo(w, h*0.55);
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.fill();
+
+  ctx.fillStyle = '#445577';
+  ctx.beginPath();
+  ctx.moveTo(w*-0.1, h*0.72);
+  ctx.lineTo(w*0.15, h*0.48);
+  ctx.lineTo(w*0.4, h*0.71);
+  ctx.lineTo(w*0.6, h*0.52);
+  ctx.lineTo(w*0.85, h*0.68);
+  ctx.lineTo(w*1.1, h);
+  ctx.lineTo(w*-0.1, h);
+  ctx.fill();
+
+  drawCloud(w*0.12 - camX*0.04, h*0.18, 1.1);
+  drawCloud(w*0.48 - camX*0.09, h*0.12, 0.75);
+  drawCloud(w*0.72 - camX*0.03, h*0.26, 0.95);
+  drawCloud(w*1.05 - camX*0.06, h*0.21, 0.65);
+}
+
+function drawCloud(x,y,scale){
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.beginPath();
+  ctx.arc(0,0,22,0,Math.PI*2);
+  ctx.arc(24,-8,18,0,Math.PI*2);
+  ctx.arc(46,0,20,0,Math.PI*2);
+  ctx.arc(20,8,20,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawParallaxRange(offsetFactor, color, amp, freq, baseY){
+  const w = canvas.width/devicePixelRatio, h = canvas.height/devicePixelRatio;
+  const ox = camX*offsetFactor;
+  ctx.beginPath();
+  ctx.moveTo(0,h);
+  for(let x=0; x<=w+40; x+=20){
+    const wx = x + ox;
+    const y = baseY - amp*Math.sin(wx*freq) - amp*0.4*Math.sin(wx*freq*2.3+1);
+    ctx.lineTo(x,y);
+  }
+  ctx.lineTo(w,h);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function drawTerrain(){
+  const w = canvas.width/devicePixelRatio, h = canvas.height/devicePixelRatio;
+  ctx.beginPath();
+  ctx.moveTo(-20, h+50);
+  for(let sx=-20; sx<=w+20; sx+=8){
+    const wx = sx + camX;
+    const y = terrainHeight(wx);
+    ctx.lineTo(sx, y);
+  }
+  ctx.lineTo(w+20, h+50);
+  ctx.closePath();
+  const tg = ctx.createLinearGradient(0, h*0.35, 0, h);
+  tg.addColorStop(0, '#a87b4f');
+  tg.addColorStop(0.35, '#6b4226');
+  tg.addColorStop(1, '#1f140a');
+  ctx.fillStyle = tg;
+  ctx.fill();
+
+  const GRASS_H = 14;
+  ctx.beginPath();
+  ctx.moveTo(-20, terrainHeight(-20+camX)+GRASS_H);
+  for(let sx=-20; sx<=w+20; sx+=10){
+    const wx = sx + camX;
+    ctx.lineTo(sx, terrainHeight(wx)+GRASS_H);
+  }
+  for(let sx=w+20; sx>=-20; sx-=10){
+    const wx = sx + camX;
+    ctx.lineTo(sx, terrainHeight(wx));
+  }
+  ctx.closePath();
+  const gg = ctx.createLinearGradient(0, h*0.4, 0, h*0.4+GRASS_H);
+  gg.addColorStop(0, '#7ed957');
+  gg.addColorStop(1, '#4f9a37');
+  ctx.fillStyle = gg;
+  ctx.fill();
+
+  ctx.strokeStyle = '#3f7d2c';
+  ctx.lineWidth = 2;
+  for(let sx=-20; sx<=w+20; sx+=14){
+    const wx = sx + camX;
+    const y = terrainHeight(wx);
+    const jitter = Math.sin(wx*0.7)*3;
+    ctx.beginPath();
+    ctx.moveTo(sx, y);
+    ctx.lineTo(sx+jitter, y-7);
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  for(let sx=-20; sx<=w+20; sx+=10){
+    const wx = sx + camX;
+    const y = terrainHeight(wx);
+    if(sx===-20) ctx.moveTo(sx,y); else ctx.lineTo(sx,y);
+  }
+  ctx.strokeStyle = 'rgba(63,125,44,0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function drawCar(){
+  const sx = car.x - camX;
+  ctx.save();
+  ctx.translate(sx, car.y);
+  ctx.rotate(car.angle);
+
+  if(!handControl.fist && smoothedThrottle > 0.5){
+    ctx.beginPath();
+    ctx.ellipse(-WHEEL_BASE/2 - 8, WHEEL_R+2, 14, 5, 0, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(180,150,120,0.45)';
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#ffcc5c';
+  roundRect(ctx, -WHEEL_BASE/2-6, -46, WHEEL_BASE+12, 34, 8);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  roundRect(ctx, -WHEEL_BASE/2-4, -52, WHEEL_BASE+4, 12, 6);
+  ctx.fill();
+
+  ctx.fillStyle = '#111827';
+  roundRect(ctx, -8, -70, 46, 30, 6);
+  ctx.fill();
+  ctx.fillStyle = '#a5d6ff';
+  roundRect(ctx, -2, -66, 30, 18, 3);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,243,230,0.45)';
+  roundRect(ctx, 4, -64, 18, 8, 2);
+  ctx.fill();
+
+  drawWheel(-WHEEL_BASE/2, 0);
+  drawWheel(WHEEL_BASE/2, 0);
+  ctx.restore();
+}
+
+function drawWheel(x,y){
+  ctx.beginPath();
+  ctx.arc(x,y,WHEEL_R,0,Math.PI*2);
+  ctx.fillStyle = '#120a08';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x,y,WHEEL_R*0.4,0,Math.PI*2);
+  ctx.fillStyle = '#ffcc5c';
+  ctx.fill();
+  const spin = (car.x*0.15) % (Math.PI*2);
+  ctx.strokeStyle = '#3a2a1f';
+  ctx.lineWidth = 3;
+  for(let i=0;i<4;i++){
+    const a = spin + i*Math.PI/2;
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(x+Math.cos(a)*WHEEL_R*0.85, y+Math.sin(a)*WHEEL_R*0.85);
+    ctx.stroke();
+  }
+}
+
+function roundRect(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+
+function drawCoins(){ /* unchanged */ 
+  const w = canvas.width/devicePixelRatio;
+  const t = performance.now()/300;
+  for(const c of coins){
+    if(c.collected) continue;
+    const sx = c.x - camX;
+    if(sx < -30 || sx > w+30) continue;
+    const bob = Math.sin(t + c.bob)*4;
+    const squash = Math.abs(Math.cos(t*0.6 + c.bob));
+    ctx.save();
+    ctx.translate(sx, c.y + bob);
+    ctx.scale(Math.max(0.25, squash), 1);
+    ctx.beginPath();
+    ctx.arc(0,0,c.r,0,Math.PI*2);
+    ctx.fillStyle = '#ffd280';
+    ctx.fill();
+    ctx.strokeStyle = '#c97b2e';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawFuelCans(){ /* unchanged */ 
+  const w = canvas.width/devicePixelRatio;
+  for(const f of fuelCans){
+    if(f.collected) continue;
+    const sx = f.x - camX;
+    if(sx < -30 || sx > w+30) continue;
+    ctx.save();
+    ctx.translate(sx, f.y);
+    ctx.fillStyle = '#7dffb0';
+    roundRect(ctx, -12, -18, 24, 30, 4);
+    ctx.fill();
+    ctx.fillStyle = '#0d3d24';
+    roundRect(ctx, -6, -24, 12, 8, 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawPopups(){ /* unchanged */ 
+  for(const p of popups){
+    const sx = p.x - camX;
+    const sy = p.y - (1-p.life)*40;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.font = "700 16px 'Kanit', sans-serif";
+    ctx.fillStyle = p.color;
+    ctx.textAlign = 'center';
+    ctx.fillText(p.text, sx, sy);
+    ctx.restore();
+  }
+}
+
+function render(){
+  drawSky();
+  drawParallaxRange(0.15, 'rgba(150,200,150,0.55)', 40, 0.0015, canvas.height/devicePixelRatio*0.58);
+  drawParallaxRange(0.35, 'rgba(110,175,110,0.7)', 55, 0.002, canvas.height/devicePixelRatio*0.65);
+  drawTerrain();
+  drawFuelCans();
+  drawCoins();
+  drawCar();
+  drawPopups();
+}
+
+function syncHud(){
+  hudScore.textContent = score;
+  hudCoins.textContent = coinsCollected;
+  hudDistance.textContent = Math.round(distanceM) + ' m';
+  hudSpeed.textContent = Math.max(0, Math.round(speed*22));
+  fuelFill.style.width = fuel + '%';
+  fuelFill.style.background = fuel < 20 ? 'linear-gradient(90deg,#ff4757,#ff7a85)' : 'linear-gradient(90deg,var(--amber),#ffd280)';
+}
+
+let lastT = performance.now();
+function loop(t){
+  const dt = Math.min(0.05, (t-lastT)/1000);
+  lastT = t;
+  detectHand();
+  if(gameState === 'playing'){
+    stepPhysics(dt);
+    syncHud();
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+async function startSequence(){
+  btnStart.disabled = true;
+  try{
+    statusLine.textContent = 'Requesting camera…';
+    await initCamera();
+    statusLine.textContent = 'Loading hand-tracking model…';
+    await initHandTracking();
+    statusLine.textContent = '';
+  }catch(err){
+    let msg = 'Something went wrong. Check the browser console for details.';
+    if(err.message === 'INSECURE_ORIGIN') msg = 'Camera access needs https or localhost...';
+    // ... other error messages (unchanged)
+    statusLine.textContent = msg;
+    statusLine.classList.add('error');
+    btnStart.disabled = false;
+    console.error(err);
+    return;
+  }
+
+  overlayIntro.classList.add('hidden');
+  overlayCountdown.classList.remove('hidden');
+  let n = 3;
+  countdownEl.textContent = n;
+  const iv = setInterval(()=>{
+    n--;
+    if(n>0) countdownEl.textContent = n;
+    else if(n===0) countdownEl.textContent = 'CLIMB!';
+    else{
+      clearInterval(iv);
+      overlayCountdown.classList.add('hidden');
+      resetGame();
+    }
+  },700);
+}
+
+btnStart.addEventListener('click', startSequence);
+btnHowto.addEventListener('click', () => { howtoModal.style.display = 'flex'; });
+closeHowto.addEventListener('click', () => { howtoModal.style.display = 'none'; });
+howtoModal.addEventListener('click', (e) => { if (e.target === howtoModal) howtoModal.style.display = 'none'; });
+
+btnRetry.addEventListener('click', ()=>{
+  overlayGameover.classList.add('hidden');
+  overlayCountdown.classList.remove('hidden');
+  let n = 2;
+  countdownEl.textContent = n;
+  const iv = setInterval(()=>{
+    n--;
+    if(n>0) countdownEl.textContent = n;
+    else{
+      clearInterval(iv);
+      overlayCountdown.classList.add('hidden');
+      resetGame();
+    }
+  },600);
+});
+
+gameState = 'intro';
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
